@@ -49,7 +49,7 @@ The order and reasons are in `docs/design/03_comparison.md` section 7.
 
 1. Static toy rebuild: reproduce CAPTAIN's toy problem in prioritizr and
    score both tools on the same objective (#4). In parallel, check data
-   licences (#5).
+   licences (#5, done: `docs/design/05_data_licences.md`).
 2. Design note for a fair dynamic test in CAPTAIN's simulator, including a
    stochastic variant (#6).
 3. Static comparison on a published case, Canada 30x30 (#7).
