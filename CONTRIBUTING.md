@@ -40,6 +40,32 @@ committed `analyses/uv.lock` (ADR 0002). Each analysis folder has a README
 with its own run commands. See `CLAUDE.md` for working
 rules.
 
+The analysis READMEs read the CAPTAIN source and toy data from
+`local-data/2026-11-27-review/` (`src/captain3/`, `data/toy/`), the copy
+made in the review. On a machine without that folder, clone CAPTAIN there
+instead of `local-data/src/captain3`, or pass the clone's path to
+`--captain-src`.
+
+### Another machine
+
+`local-data/` is not in git, so a second machine (for example a
+workstation for CAPTAIN training) needs:
+
+1. The same versions as the reference machine: R 4.6.1, prioritizr 9.0.1,
+   Gurobi 13.0.3 with its bundled R package
+   (`$GUROBI_HOME/R/gurobi_13.0-3_R_4.6.0.tar.gz`, installed with
+   `R CMD INSTALL`), and `uv` (the lockfile pins Python 3.12 and torch).
+   Record the machine in each run's manifest (ADR 0002 point 6).
+2. A Gurobi licence. A WLS licence file (`~/gurobi.lic`, or the path in
+   `GRB_LICENSE_FILE`) works on any machine; copy it outside the repo and
+   never commit it.
+3. A copy of `local-data/` without `venv-analyses/` (rebuild that with
+   `uv sync --frozen` as above).
+4. A check that it reproduces: rerun steps 1 and 2 (about 2 minutes in
+   all, per their READMEs) into new output folders and compare the score
+   CSVs with the copied ones. Objective values should match to solver
+   tolerance.
+
 ## Conventions
 
 - Conventional Commits (for example `feat: ...`, `fix: ...`, `chore: ...`,
