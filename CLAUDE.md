@@ -21,10 +21,12 @@ interoperability, benchmarks, or collaboration. See
 
 ## Project status
 
-Just created from the template (2026-11-27). Next milestone: a literature and
-software review of CAPTAIN (papers, code, docs) written up in `docs/design/`,
-followed by a hands-on comparison on a shared example. Open GitHub issues are
-the live task tracker.
+Reviews of both tools (`docs/design/01_*`, `02_*`) and the conceptual
+comparison (`03_comparison.md`) are done; the analysis stack is set
+(ADR 0002). Next milestone: the hands-on comparison, starting with a static
+rebuild of CAPTAIN's toy problem in prioritizr, then a published static case,
+then the dynamic test in CAPTAIN's simulator. Open GitHub issues are the live
+task tracker; the latest handoff in `docs/handoffs/` gives the current state.
 
 ## Scope
 
@@ -42,14 +44,20 @@ claims about either tool. Do not expand scope without a design note in
 
 ## Stack
 
-Not fixed yet. Expected: R for prioritizr analyses and Python for CAPTAIN,
-with Quarto or R Markdown for write-ups. Record the choice in an ADR in
-`docs/decisions/` once made.
+See `docs/decisions/0002-analysis-stack.md`. Python 3.12 (`uv`, CPU-only
+torch) for CAPTAIN v3.0.0rc1, installed unmodified from its git tag; R 4.6
+with prioritizr 9.0.1 (HiGHS reference solver, Gurobi cross-check, `gap = 0`
+for benchmarks); GeoTIFF and CSV files between them, no in-process bridge.
+Write-ups in Markdown. Analysis inputs and outputs live in the gitignored
+`local-data/`.
 
 ## Commands
 
-None yet; fill in once the stack is chosen (`CONTRIBUTING.md` Setup should
-match).
+- Lint docs as CI does:
+  `npx --yes markdownlint-cli $(git ls-files '*.md')` (run on tracked files
+  only; `local-data/` holds third-party Markdown that fails lint).
+- Environment setup for analyses: `CONTRIBUTING.md` Setup. Per-step run
+  commands live in each `analyses/<step>/README.md`.
 
 ## Repo structure
 

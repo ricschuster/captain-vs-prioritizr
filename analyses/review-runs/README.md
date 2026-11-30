@@ -2,8 +2,8 @@
 
 Small scripts used during the CAPTAIN and prioritizr reviews
 (`docs/design/01_captain_review.md`, `docs/design/02_prioritizr_review.md`).
-They are exploratory, not the hands-on comparison, and the stack for that is
-still to be chosen (ADR pending).
+They are exploratory, not the hands-on comparison, and predate the stack
+decision (`docs/decisions/0002-analysis-stack.md`); they are kept as run.
 
 | Script | What it does | How to run |
 |---|---|---|
