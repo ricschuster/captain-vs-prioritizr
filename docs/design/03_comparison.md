@@ -251,8 +251,42 @@ advice) [01 section 4].
    favours open-loop methods by construction.
 
 This implies Python for CAPTAIN and the simulator loop, with prioritizr
-called from R (or the problem exported via `write_problem()` and solved from
-Python). The stack ADR should settle that.
+called from R. Settled in
+[`../decisions/0002-analysis-stack.md`](../decisions/0002-analysis-stack.md).
+
+### Sequencing and why (agreed 2026-11-30)
+
+Principle: get one end-to-end result on the cheapest problem before
+committing to the expensive dynamic study.
+
+1. Housekeeping: merge open PRs, upgrade local prioritizr to 9.0.1 (done
+   2026-11-30).
+2. Stack ADR, kept small: Python drives CAPTAIN, R does prioritizr solving
+   and scoring, GeoTIFF and CSV files between them, versions pinned, data in
+   `local-data/` (done: ADR 0002).
+3. Static toy rebuild (hands-on step 1). Mostly a pipeline check: prioritizr
+   at `gap = 0` must match the Python MILP (0.9999), CAPTAIN's plan must
+   score the same in both tools, and the file formats get fixed here, where
+   errors are cheap.
+4. In parallel with 3: check the licences of CAPTAIN's toy data and the
+   Canada 30x30 Zenodo record (10.5281/zenodo.17259008). They decide whether
+   derived data can be committed and whether hands-on step 2 can be public.
+5. Before building the dynamic test: a one-page design note in
+   `docs/design/` fixing policies, metrics, seeds and epochs, and whether to
+   use v3's deterministic simulator, a stochastic variant, or both. Leaning:
+   both, deterministic first because it is cheaper, since deterministic runs
+   alone cannot show whether adaptivity helps (section 3).
+6. Static published case (hands-on step 2): Canada 30x30 over Madagascar,
+   because it is NCC-relevant and a recent independent CAPTAIN application.
+7. Contact the CAPTAIN authors only after 3 and 6 give concrete results; a
+   joint benchmark offer is more credible with evidence, and the
+   NonCommercial question can go in the same message.
+8. Defer prioritizr helpers (ranking evaluation, rolling-horizon workflow)
+   until the dynamic results: whether the rolling-horizon loop is a strong
+   baseline is exactly what decides whether that helper is worth building.
+
+Skipped for now: filing prioritizr issues for the two minor bugs and the
+Beyer et al. 2016 volume typo found in the review (02 section 3).
 
 ### Preliminary reading for the recommendation
 
