@@ -9,8 +9,11 @@ every factual claim points back to those reviews or their notes in
 `review-notes/captain_literature.md`; [R8] and similar in
 `review-notes/prioritizr_literature.md`.
 
-The empirical comparison (brief, MVP item 3) and the recommendation (item 4)
-come later; section 7 only frames them.
+Updated 2026-11-30 with the first hands-on results: the static toy rebuild
+(`analyses/01-static-toy/`) and Canada 30x30 (`analyses/02-canada-30x30/`).
+Those two READMEs are the sources for the numbers quoted from them. The
+dynamic comparison (design in [`06_dynamic_test.md`](06_dynamic_test.md))
+and the recommendation (brief, MVP item 4) come later.
 
 ## Summary
 
@@ -21,11 +24,17 @@ come later; section 7 only frames them.
    over time?" and offers no guarantee. Most comparisons in the literature
    blur this; ours should not.
 2. **Where they overlap, prioritizr wins on the evidence we have.** On the one
-   static problem we ran (CAPTAIN's own objective and toy data), an exact
-   MILP and a greedy rule both beat the trained CAPTAIN plan (0.9999 and 0.990
-   vs 0.739 to 0.934). CAPTAIN's published wins are over Marxan, which itself
-   lost to greedy in the same paper. No study has compared CAPTAIN with an
-   exact solver.
+   static problems we ran, exact solutions beat CAPTAIN's plans. On
+   CAPTAIN's own toy objective, prioritizr proves an optimum of 1.0 in
+   seconds, and a greedy rule reaches 0.990, against 0.739 to 0.934 for the
+   trained CAPTAIN plan. On a published case, Canada 30x30 [A26], CAPTAIN's
+   plans miss the 10% range target for 8 or 9 of 52 species in each
+   scenario. prioritizr meets all 52 in the same area, at 2% to 39% more
+   cost, because the targets need high-footprint units the cost layer
+   penalises. At CAPTAIN's own area and occurrences, the optimal plan is 1%
+   to 36% cheaper. CAPTAIN's published wins are over Marxan, which itself
+   lost to greedy in the same paper; ours are the first comparisons with an
+   exact solver that we know of.
 3. **CAPTAIN's real contribution is the framing, not the optimiser.**
    Sequential decisions, outcome-based objectives after simulated dynamics,
    and value-of-information experiments are things prioritizr cannot express
@@ -234,14 +243,14 @@ advice) [01 section 4].
 
 ### Proposed hands-on plan (input to the stack ADR)
 
-1. **Static, CAPTAIN toy problem.** Rebuild in prioritizr (min shortfall with
-   budget, `gap = 0`), confirm it matches our Python MILP (0.9999), and score
-   CAPTAIN's plan with `eval_*` functions. Low effort; data regenerate from
-   `analyses/review-runs/captain_eval_static.py`.
-2. **Static, a published case.** Madagascar trees [S22-Z] or Canada 30x30
-   [A26]. Question: does an exact solution meet every target within the same
-   budget? Canada 30x30 is the more relevant to NCC. Check data licences
-   first.
+1. **Static, CAPTAIN toy problem.** Done (#4, `analyses/01-static-toy/`).
+   prioritizr with Gurobi at `gap = 0` proves an optimum of 1.0 in 7 s; the
+   Python MILP's 0.9999 reflected its 1e-4 gap. Plans score the same in
+   both tools to 2e-16.
+2. **Static, a published case.** Done for Canada 30x30 [A26] (#7,
+   `analyses/02-canada-30x30/`); results in the summary, point 2. Data
+   licences checked first (#5, [`05_data_licences.md`](05_data_licences.md)).
+   Madagascar trees [S22-Z] remains the fallback case.
 3. **Dynamic, CAPTAIN's simulator.** Policies: CAPTAIN learned, one-shot
    prioritizr, rolling-horizon prioritizr re-solved each step, greedy, random,
    no protection. Score on CAPTAIN's rewards and on target attainment over
@@ -264,20 +273,25 @@ committing to the expensive dynamic study.
 2. Stack ADR, kept small: Python drives CAPTAIN, R does prioritizr solving
    and scoring, GeoTIFF and CSV files between them, versions pinned, data in
    `local-data/` (done: ADR 0002).
-3. Static toy rebuild (hands-on step 1). Mostly a pipeline check: prioritizr
-   at `gap = 0` must match the Python MILP (0.9999), CAPTAIN's plan must
-   score the same in both tools, and the file formats get fixed here, where
-   errors are cheap.
+3. Static toy rebuild (hands-on step 1). Mostly a pipeline check:
+   prioritizr at `gap = 0` must reproduce the Python MILP, CAPTAIN's plan
+   must score the same in both tools, and the file formats get fixed here,
+   where errors are cheap. Done: the optimum is 1.0 (the MILP's 0.9999 was
+   its gap), and scores agree to 2e-16.
 4. In parallel with 3: check the licences of CAPTAIN's toy data and the
    Canada 30x30 Zenodo record (10.5281/zenodo.17259008). They decide whether
    derived data can be committed and whether hands-on step 2 can be public.
+   Done: `05_data_licences.md`.
 5. Before building the dynamic test: a one-page design note in
    `docs/design/` fixing policies, metrics, seeds and epochs, and whether to
    use v3's deterministic simulator, a stochastic variant, or both. Leaning:
    both, deterministic first because it is cheaper, since deterministic runs
-   alone cannot show whether adaptivity helps (section 3).
+   alone cannot show whether adaptivity helps (section 3). Done:
+   `06_dynamic_test.md` (deterministic first, then our own stochastic
+   variant, since v3's resets every step).
 6. Static published case (hands-on step 2): Canada 30x30 over Madagascar,
    because it is NCC-relevant and a recent independent CAPTAIN application.
+   Done.
 7. Contact the CAPTAIN authors only after 3 and 6 give concrete results; a
    joint benchmark offer is more credible with evidence, and the
    NonCommercial question can go in the same message.
@@ -305,8 +319,10 @@ Not a decision; the hands-on phase should confirm or overturn it.
   licence.
 - **Collaborate:** a joint benchmark with the CAPTAIN authors would be the
   most credible way to settle the dynamic question, and their ERL perspective
-  already cites prioritizr [S26-ERL]. Worth considering after step 1 or 2 of
-  the hands-on plan gives us concrete results to bring.
+  already cites prioritizr [S26-ERL]. Steps 1 and 2 now give concrete
+  results to bring (#9). The Canada 30x30 result also concerns an
+  independent group [A26], whose stated 10% guarantee does not hold for
+  their published plans.
 
 ## 8. Open questions carried forward
 
