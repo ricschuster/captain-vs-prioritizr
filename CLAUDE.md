@@ -44,10 +44,10 @@ claims about either tool. Do not expand scope without a design note in
 
 ## Stack
 
-See `docs/decisions/0002-analysis-stack.md`. Python 3.12 (`uv`, CPU-only
+See `docs/decisions/0002-analysis-stack.md` and `0003`. Python 3.12 (`uv`, CPU-only
 torch) for CAPTAIN v3.0.0rc1, installed unmodified from its git tag; R 4.6
-with prioritizr 9.0.1 (HiGHS reference solver, Gurobi cross-check, `gap = 0`
-for benchmarks); GeoTIFF and CSV files between them, no in-process bridge.
+with prioritizr 9.0.1 (Gurobi default solver, HiGHS only as an optional
+check, `gap = 0` for benchmarks); GeoTIFF and CSV files between them, no in-process bridge.
 Write-ups in Markdown. Analysis inputs and outputs live in the gitignored
 `local-data/`.
 

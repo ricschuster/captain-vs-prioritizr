@@ -183,6 +183,10 @@ reimplementation of the reward reproduces CAPTAIN's internal value exactly.
 | Greedy marginal gain | 0.990 | 30/30 | 1 s |
 | Exact MILP (HiGHS, gap 1e-4) | 0.9999 | 24/30, all others at 9.997% or above | 22-28 s |
 
+Correction (2026-11-30): the exact optimum is 1.0, proven by prioritizr with
+Gurobi at `gap = 0` in 7 s; all 30 targets can be met with zero-cost cells.
+The 0.9999 above reflects the 1e-4 gap. See `analyses/01-static-toy/`.
+
 Caveats: one dataset, one seed, default hyperparameters, and a static problem.
 36,449 of 58,315 cells have zero cost, so the problem has many alternative
 optima. CAPTAIN's claimed advantage is in the dynamic setting.

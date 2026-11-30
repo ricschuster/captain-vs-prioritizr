@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (2026-11-30)
+Accepted (2026-11-30). Solver choice in point 2 superseded by
+`0003-gurobi-default-solver.md` (Gurobi default, HiGHS optional check).
 
 ## Context
 
