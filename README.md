@@ -30,7 +30,13 @@ below test them. Details and sources are in `docs/design/03_comparison.md`.
    simple greedy rule scores 0.990, against 0.739 to 0.934 for the trained
    CAPTAIN plan (one dataset, one seed; `analyses/01-static-toy/`).
    CAPTAIN's published comparisons are against Marxan, never against an
-   exact solver.
+   exact solver. On a published case, Canada 30x30 (Alejo et al. 2026),
+   CAPTAIN's plans miss the 10% range target for 8 or 9 of 52 species in
+   each scenario. prioritizr meets all 52 in the same area, at 2% to 39%
+   more cost, mostly because the targets need high-footprint land that the
+   cost layer penalises. Within CAPTAIN's own area and occurrences, the
+   optimal plan is 1% to 36% cheaper than CAPTAIN's
+   (`analyses/02-canada-30x30/`).
 3. **The dynamic advantage is not yet shown.** CAPTAIN v3's simulator is
    deterministic with known future layers, so an adaptive policy has no
    information advantage over a schedule computed up front. This is an
