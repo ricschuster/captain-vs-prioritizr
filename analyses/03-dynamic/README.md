@@ -1,9 +1,9 @@
-# Hands-on step 3: dynamic comparison (CAPTAIN side)
+# Hands-on step 3: dynamic comparison
 
 Issue #8, design in `docs/design/06_dynamic_test.md`. This folder holds the
-CAPTAIN training and evaluation code for CAPTAIN v3's toy dynamic problem.
-The rolling-horizon prioritizr policies and the `Rscript` step solver come
-next and will live here too.
+CAPTAIN training and evaluation code for CAPTAIN v3's toy dynamic problem,
+and the comparison policies (rolling-horizon prioritizr and baselines) that
+run in the same simulator and are scored the same way.
 
 ## Files
 
@@ -13,6 +13,8 @@ next and will live here too.
 | `train.py` | Trains one policy with CAPTAIN's Evolution Strategies trainer and the example's settings. Saves weights every 50 epochs and writes a manifest. |
 | `evaluate.py` | Scores trained weights on evaluation episodes, with per-step metrics from `reward_logger.py`. |
 | `reward_logger.py` | `LoggingRewards`: wraps CAPTAIN's `Rewards`, delegates every call (the reward is unchanged) and records, per step, the reward terms, species per risk class, species at 10% of their current population protected, protected cells and the current cost of the protected set. |
+| `policies.py` | Comparison policies with CAPTAIN's `get_actions(obs, constraint_mask, n_cells)` signature: `rh_rep`, `rh_loss`, `rh_loss_now`, `oneshot`, `greedy`, `random`, `none` (definitions in `06_dynamic_test.md`, "Policies", and the module docstrings). `StepSolver` writes each prioritizr step as GeoTIFF and JSON and runs `solve_step.R`. |
+| `solve_step.R` | Solves one decision with prioritizr and Gurobi (gap 0): min shortfall with locked-in cells (`rep`) or max utility with locked-out cells (`loss`). Writes `plan.tif` and `solve.json`. |
 | `manifest.py` | Run manifests: CAPTAIN version and commit, device, GPU, driver, torch and CUDA build (ADR 0002 point 6, ADR 0004 point 4). |
 
 ### Why there is no copy of CAPTAIN's training script
@@ -53,16 +55,40 @@ $PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/eval \
   captain_s1=local-data/03-dynamic/captain/s1/trained_weights.npy
 ```
 
+```bash
+# Comparison policies, by name, beside CAPTAIN weights (same scoring)
+$PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/eval-policies \
+  rh_rep rh_loss rh_loss_now oneshot greedy random none
+```
+
 `train.py` options: `--epochs` (default 600, the owner decision in
 `06_dynamic_test.md`), `--ckpt-every` (default 50), `--device`
 (default `cuda` if available), `--workers` (CPU runs only).
 `evaluate.py` options: `--seed0` (default 1001) and `--n` (default 1)
-evaluation seeds, `--device`.
+evaluation seeds, `--device`, and for the prioritizr policies
+`--time-limit` (seconds per step, default 600), `--threads` (Gurobi,
+default all cores but 2) and `--keep-step-files` (keep each step's input
+GeoTIFFs in `DIR/steps/`; the plan and solve log are always kept).
+
+Choices the design note leaves open, made in `policies.py`:
+
+- Risk-class weights are `2 ** class` from the current risk class (1 to
+  16, LC to CR).
+- `rh_loss` end-of-horizon layers: copies of CAPTAIN's SDM and
+  disturbance layers advanced with their own `update()` to step 50.
+- `oneshot` release order: descending linear score of each cell in the
+  step-0 objective (risk-weighted population over target, minus the cost
+  penalty).
+- `greedy`: 62% of toy cells cost 0, so the score divides by
+  `max(cost, 1e-12)`; zero-cost cells rank first, by population share.
+- Species with zero total feature amount are dropped from a step's
+  problem (logged as `species_dropped`; none so far).
 
 Training outputs: `global_log.tsv`, `trained_weights.npy` (last epoch),
 `weights_epoch<NNNN>.npy`, `reward_over_training.png`, `manifest.json`.
 Evaluation outputs: `episodes.csv`, `steps.csv`, `summary.csv`,
-`manifest.json`. All stay in `local-data/` (the toy data have no stated
+`solves.csv` (comparison policies: status, objective, gap and times per
+step solve), `manifest.json`. All stay in `local-data/` (the toy data have no stated
 licence, `docs/design/05_data_licences.md`).
 
 ## Check against the convergence check

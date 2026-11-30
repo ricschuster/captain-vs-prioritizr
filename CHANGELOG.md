@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `analyses/03-dynamic/policies.py` and `solve_step.R`: the comparison
+  policies for issue #8 (`rh_rep`, `rh_loss`, `rh_loss_now`, `oneshot`,
+  `greedy`, `random`, `none`), with CAPTAIN's `get_actions()` signature
+  and a GeoTIFF bridge to a per-step prioritizr solve (Gurobi, gap 0).
+  `evaluate.py` runs them by name beside trained CAPTAIN weights and
+  writes `solves.csv`.
 - `analyses/03-dynamic/`: CAPTAIN training (`train.py`) and evaluation
   (`evaluate.py`) for issue #8, with the reward-logging wrapper and run
   manifests. CAPTAIN's own training example is loaded unmodified from the
