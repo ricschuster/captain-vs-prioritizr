@@ -15,6 +15,11 @@ Policies:
   (Gurobi, gap 0) and return the new cells of the plan.
 - `oneshot`: `rh_rep` solved once at the first decision for the whole
   budget, then released `n_cells` per step in rank order.
+- Cost-aware variants (06_dynamic_test.md, "Amendment: cost-aware
+  prioritizr policies"): `rh_rep_hc` and `oneshot_hc` price each cell at
+  its mean cost over the rest of the horizon instead of its current cost;
+  `rh_loss_hc` (end-of-horizon layers, horizon cost) and `rh_loss_now_c`
+  (current layers, current cost) add a cost penalty to `rh_loss`.
 - `greedy`, `random`, `none`: baselines.
 
 Risk-class weights are 2 ** class (1, 2, 4, 8, 16 for LC to CR), from
@@ -52,6 +57,25 @@ def risk_weights(env) -> np.ndarray:
 def current_cost(env) -> np.ndarray:
     """Current cost per cell (mean over cost layers; the toy data have one)."""
     return _np(env.costs.data).mean(0)
+
+
+def horizon_mean_cost(env, n_steps: int) -> np.ndarray:
+    """Mean cost per cell over the steps a cell protected now would pay for.
+
+    CAPTAIN's `CalcRewardPersistentCost` charges the current cost of the
+    protected set at every step, after `env.step()` has updated the cost
+    layer (captain/agents/rewards.py, lines 101 to 105;
+    captain/algorithms/episode.py, lines 177 to 180). A cell protected at
+    decision step t therefore pays the costs after updates t + 1 to
+    n_steps. This advances a copy of the cost layer with its own
+    `update()` and averages those costs (mean over cost layers too).
+    """
+    future = copy.deepcopy(env.costs)
+    total, n = 0.0, n_steps - int(env.step_num)
+    for _ in range(n):
+        future.update()
+        total = total + _np(future.data).mean(0)
+    return total / n
 
 
 def layer_at_end(layer, env, n_steps: int):
@@ -210,9 +234,17 @@ class GreedyPolicy(_Policy):
 
 
 class _PrioritizrPolicy(_Policy):
-    def __init__(self, env, solver: StepSolver):
+    def __init__(self, env, solver: StepSolver, n_steps: int,
+                 horizon_cost: bool = False):
         super().__init__(env)
         self.solver = solver
+        self.n_steps = n_steps
+        self.horizon_cost = horizon_cost
+
+    def _cost(self) -> np.ndarray:
+        if self.horizon_cost:
+            return horizon_mean_cost(self.env, self.n_steps)
+        return current_cost(self.env)
 
     def _tag(self) -> str:
         return f"{self.name}/ep{self.episode}/t{int(self.env.step_num):02d}"
@@ -223,14 +255,17 @@ class _PrioritizrPolicy(_Policy):
         Same mapping as step 1 (analyses/01-static-toy/solve_prioritizr.R):
         relative targets 0.1 of each species' current total, feature
         weights w, planning-unit cost 1 with budget n_total, a linear
-        penalty sum(w) / C on the current cost, and sum x = n_total.
+        penalty sum(w) / C on the cost, and sum x = n_total. The cost is
+        the current cost, or with `horizon_cost` the mean cost over the
+        rest of the horizon (C is then the sum of that mean over cells).
         """
         env = self.env
         h = _np(env.h)
         w = risk_weights(env)
         keep = h.sum(1) > 0
-        cost = current_cost(env)
+        cost = self._cost()
         spec = {"mode": "rep", "n_select": int(n_total),
+                "cost": "horizon_mean" if self.horizon_cost else "current",
                 "target": TARGET_FRACTION, "weights": w[keep].tolist(),
                 "penalty": float(w[keep].sum() / cost.sum()),
                 "species_dropped": int((~keep).sum())}
@@ -239,7 +274,9 @@ class _PrioritizrPolicy(_Policy):
 
 
 class RollingHorizonRep(_PrioritizrPolicy):
-    name = "rh_rep"
+    def __init__(self, env, solver, n_steps, horizon_cost=False):
+        super().__init__(env, solver, n_steps, horizon_cost)
+        self.name = "rh_rep_hc" if horizon_cost else "rh_rep"
 
     def get_actions(self, observation, constraint_mask=None, **kwargs):
         n_new = kwargs["n_cells"]
@@ -263,13 +300,22 @@ class RollingHorizonLoss(RollingHorizonRep):
     Features are `saved_capacity()` from end-of-horizon layers (`rh_loss`)
     or current layers (`rh_loss_now`); max utility with budget n_new,
     sum x = n_new, protected cells locked out.
+
+    With `cost`, a linear penalty U / C on the cost is added, where U is
+    the total weighted utility over all cells and C the total cost: the
+    objective is then utility share minus cost share, the same balance as
+    step 1's mapping. The cost is the horizon mean with end-of-horizon
+    layers (`rh_loss_hc`) and the current cost with current layers
+    (`rh_loss_now_c`), so each variant uses one consistent view of time.
     """
 
-    def __init__(self, env, solver: StepSolver, n_steps: int, future: bool = True):
-        super().__init__(env, solver)
-        self.n_steps = n_steps
+    def __init__(self, env, solver: StepSolver, n_steps: int, future: bool = True,
+                 cost: bool = False):
+        _PrioritizrPolicy.__init__(self, env, solver, n_steps, horizon_cost=future)
         self.future = future
-        self.name = "rh_loss" if future else "rh_loss_now"
+        self.use_cost = cost
+        self.name = {(True, False): "rh_loss", (False, False): "rh_loss_now",
+                     (True, True): "rh_loss_hc", (False, True): "rh_loss_now_c"}[(future, cost)]
 
     def get_actions(self, observation, constraint_mask=None, **kwargs):
         env = self.env
@@ -285,8 +331,14 @@ class RollingHorizonLoss(RollingHorizonRep):
         spec = {"mode": "loss", "n_select": int(n_new), "weights": w[keep].tolist(),
                 "layers": "end" if self.future else "current",
                 "species_dropped": int((~keep).sum())}
+        cost = None
+        if self.use_cost:
+            cost = self._cost()
+            utility = float((w[keep, None] * saved[keep]).sum())
+            spec.update(cost="horizon_mean" if self.future else "current",
+                        penalty=utility / float(cost.sum()))
         locked = ~self._available(constraint_mask)
-        plan, log = self.solver.solve(self._tag(), spec, saved[keep], None, locked)
+        plan, log = self.solver.solve(self._tag(), spec, saved[keep], cost, locked)
         new = np.flatnonzero(plan & ~locked)
         self._check(new, n_new, log)
         return self._indices(new)
@@ -298,11 +350,13 @@ class OneShot(RollingHorizonRep):
     The plan is then released `n_cells` per step in rank order: descending
     linear score sum_s w_s h0[s, x] / (0.1 P0_s) - penalty * cost0[x], the
     cell's own contribution to the step-0 objective before targets cap it.
+    `oneshot_hc` uses the horizon-mean cost from step 0 in both.
     """
-    name = "oneshot"
 
-    def __init__(self, env, solver: StepSolver, total: int):
-        super().__init__(env, solver)
+    def __init__(self, env, solver: StepSolver, n_steps: int, total: int,
+                 horizon_cost: bool = False):
+        super().__init__(env, solver, n_steps, horizon_cost)
+        self.name = "oneshot_hc" if horizon_cost else "oneshot"
         self.total = int(total)
 
     def reset(self, seed=None):
@@ -335,15 +389,17 @@ def make(name: str, env, solver: StepSolver | None, n_steps: int, total: int) ->
         return simple[name](env)
     if solver is None:
         raise ValueError(f"{name} needs a StepSolver")
-    if name == "rh_rep":
-        return RollingHorizonRep(env, solver)
-    if name == "rh_loss":
-        return RollingHorizonLoss(env, solver, n_steps, future=True)
-    if name == "rh_loss_now":
-        return RollingHorizonLoss(env, solver, n_steps, future=False)
-    if name == "oneshot":
-        return OneShot(env, solver, total)
+    if name in ("rh_rep", "rh_rep_hc"):
+        return RollingHorizonRep(env, solver, n_steps, horizon_cost=name.endswith("_hc"))
+    if name in ("oneshot", "oneshot_hc"):
+        return OneShot(env, solver, n_steps, total, horizon_cost=name.endswith("_hc"))
+    loss = {"rh_loss": (True, False), "rh_loss_now": (False, False),
+            "rh_loss_hc": (True, True), "rh_loss_now_c": (False, True)}
+    if name in loss:
+        future, cost = loss[name]
+        return RollingHorizonLoss(env, solver, n_steps, future=future, cost=cost)
     raise ValueError(f"unknown policy {name!r}")
 
 
-NAMES = ("rh_rep", "rh_loss", "rh_loss_now", "oneshot", "greedy", "random", "none")
+NAMES = ("rh_rep_hc", "rh_loss_hc", "rh_loss_now_c", "oneshot_hc",
+         "rh_rep", "rh_loss", "rh_loss_now", "oneshot", "greedy", "random", "none")

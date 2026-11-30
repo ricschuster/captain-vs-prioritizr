@@ -9,16 +9,18 @@
 #   features.tif  one band per species (current populations for "rep",
 #                 carrying capacity saved for "loss")
 #   locked.tif    1 = already protected, 0 = not
-#   cost.tif      current cost ("rep" only)
+#   cost.tif      cost per cell, current or horizon mean ("rep", and "loss"
+#                 with a penalty)
 # It writes plan.tif (1 = selected, 0 = not) and solve.json.
 #
 # Formulations (docs/design/06_dynamic_test.md, "Policies"):
 #   rep:  min shortfall, relative targets, feature weights, planning-unit
-#         cost 1 with budget n_select, linear penalty on the current cost,
+#         cost 1 with budget n_select, linear penalty on the cost,
 #         sum x = n_select, protected cells locked in (step 1's mapping,
 #         analyses/01-static-toy/solve_prioritizr.R).
 #   loss: max utility, feature weights, budget n_select, sum x = n_select,
-#         protected cells locked out.
+#         protected cells locked out, and a linear penalty on the cost when
+#         step.json has one (prioritizr subtracts it for max objectives).
 # Gurobi, gap 0 (ADR 0003).
 
 suppressPackageStartupMessages({
@@ -53,6 +55,10 @@ if (spec$mode == "rep") {
     add_max_utility_objective(budget = spec$n_select) |>
     add_feature_weights(spec$weights) |>
     add_linear_constraints(threshold = spec$n_select, sense = "=", data = pu)
+  if (!is.null(spec$penalty)) {
+    p <- add_linear_penalties(p, penalty = spec$penalty,
+                              data = rast(file.path(dir, "cost.tif")))
+  }
   if (n_locked > 0) p <- add_locked_out_constraints(p, locked)
 } else {
   stop("unknown mode: ", spec$mode)

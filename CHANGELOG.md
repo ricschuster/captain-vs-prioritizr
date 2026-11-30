@@ -12,7 +12,9 @@ All notable changes to this project are documented here. The format is based on
   `greedy`, `random`, `none`), with CAPTAIN's `get_actions()` signature
   and a GeoTIFF bridge to a per-step prioritizr solve (Gurobi, gap 0).
   `evaluate.py` runs them by name beside trained CAPTAIN weights and
-  writes `solves.csv`.
+  writes `solves.csv`. Cost-aware variants `rh_rep_hc`, `oneshot_hc`,
+  `rh_loss_hc` and `rh_loss_now_c`, with the amendment to
+  `06_dynamic_test.md` that adds them.
 - `analyses/03-dynamic/`: CAPTAIN training (`train.py`) and evaluation
   (`evaluate.py`) for issue #8, with the reward-logging wrapper and run
   manifests. CAPTAIN's own training example is loaded unmodified from the

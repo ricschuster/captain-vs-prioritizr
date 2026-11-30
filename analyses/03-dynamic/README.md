@@ -13,7 +13,7 @@ run in the same simulator and are scored the same way.
 | `train.py` | Trains one policy with CAPTAIN's Evolution Strategies trainer and the example's settings. Saves weights every 50 epochs and writes a manifest. |
 | `evaluate.py` | Scores trained weights on evaluation episodes, with per-step metrics from `reward_logger.py`. |
 | `reward_logger.py` | `LoggingRewards`: wraps CAPTAIN's `Rewards`, delegates every call (the reward is unchanged) and records, per step, the reward terms, species per risk class, species at 10% of their current population protected, protected cells and the current cost of the protected set. |
-| `policies.py` | Comparison policies with CAPTAIN's `get_actions(obs, constraint_mask, n_cells)` signature: `rh_rep`, `rh_loss`, `rh_loss_now`, `oneshot`, `greedy`, `random`, `none` (definitions in `06_dynamic_test.md`, "Policies", and the module docstrings). `StepSolver` writes each prioritizr step as GeoTIFF and JSON and runs `solve_step.R`. |
+| `policies.py` | Comparison policies with CAPTAIN's `get_actions(obs, constraint_mask, n_cells)` signature: `rh_rep`, `rh_loss`, `rh_loss_now`, `oneshot`, `greedy`, `random`, `none`, and the cost-aware `rh_rep_hc`, `oneshot_hc`, `rh_loss_hc`, `rh_loss_now_c` (definitions in `06_dynamic_test.md`, "Policies" and "Amendment", and the module docstrings). `StepSolver` writes each prioritizr step as GeoTIFF and JSON and runs `solve_step.R`. |
 | `solve_step.R` | Solves one decision with prioritizr and Gurobi (gap 0): min shortfall with locked-in cells (`rep`) or max utility with locked-out cells (`loss`). Writes `plan.tif` and `solve.json`. |
 | `manifest.py` | Run manifests: CAPTAIN version and commit, device, GPU, driver, torch and CUDA build (ADR 0002 point 6, ADR 0004 point 4). |
 
@@ -58,6 +58,7 @@ $PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/eval \
 ```bash
 # Comparison policies, by name, beside CAPTAIN weights (same scoring)
 $PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/eval-policies \
+  rh_rep_hc rh_loss_hc rh_loss_now_c oneshot_hc \
   rh_rep rh_loss rh_loss_now oneshot greedy random none
 ```
 
@@ -81,6 +82,9 @@ Choices the design note leaves open, made in `policies.py`:
   penalty).
 - `greedy`: 62% of toy cells cost 0, so the score divides by
   `max(cost, 1e-12)`; zero-cost cells rank first, by population share.
+- Cost-aware variants: horizon-mean cost from a copy of CAPTAIN's cost
+  layer advanced with its own `update()`; `rh_loss_hc` and
+  `rh_loss_now_c` use the penalty U / C (utility share minus cost share).
 - Species with zero total feature amount are dropped from a step's
   problem (logged as `species_dropped`; none so far).
 

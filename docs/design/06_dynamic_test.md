@@ -1,7 +1,8 @@
 # 06 Dynamic test design
 
 Status: proposed, 2026-11-30; run plan and owner decisions updated the
-same day for GPU training (ADR 0004). Design note for issue #6; the build
+same day for GPU training (ADR 0004); amended the same day with
+cost-aware prioritizr policies (see "Amendment" at the end). Design note for issue #6; the build
 and runs are issue #8. Follows `03_comparison.md` section 7 (step 3) and
 ADRs 0002 and 0004.
 CAPTAIN file references are to `captain3` at tag `v3.0.0rc1`.
@@ -47,6 +48,8 @@ same simulator with the same reward settings.
 | `greedy` | Each step, top 1,000 cells by threat-weighted population share per unit cost (S22's greedy rule) |
 | `random` | Each step, 1,000 random unprotected cells (seeded) |
 | `none` | No protection |
+| `rh_rep_hc`, `oneshot_hc` | Amendment: `rh_rep` and `oneshot` with each cell priced at its mean cost over the rest of the horizon |
+| `rh_loss_hc`, `rh_loss_now_c` | Amendment: `rh_loss` with a cost penalty (horizon cost), and `rh_loss_now` with one (current cost) |
 
 The two prioritizr formulations, at decision step t with protected set P:
 
@@ -248,3 +251,100 @@ the grid, and then fixed before any comparison run.
 2. `rh_loss` uses end-of-horizon layers in the deterministic case, and
    `rh_loss_now` with current layers runs beside it. The open future
    prioritizr gets there is then measured, not just stated.
+
+## Amendment: cost-aware prioritizr policies (2026-11-30)
+
+Owner decision after the first run of all policies in the deterministic
+case (one episode each; CAPTAIN is seed 1 of the convergence check).
+Outputs in `local-data/03-dynamic/smoke*/`.
+
+### Why
+
+1. **The extinction-risk term barely tells policies apart here.**
+   `CalcRewardExtRisk` rewards each step's change in threat-weighted
+   counts per risk class (`captain/agents/rewards.py`, lines 177 to 182),
+   so over an episode it telescopes to the weighted counts at step 50
+   minus those at step 0. Every policy that protects 5,831 cells,
+   `random` included, ends at the same weighted count (-55, against -84
+   for `none`) and the same term (-7.1254). Only `rh_loss` and
+   `rh_loss_now` differ. For every other policy, the total reward ranks
+   them by the cost term alone.
+2. **As specified, the prioritizr policies are blind to the cost that is
+   scored.** `CalcRewardPersistentCost` charges the current cost of the
+   protected set at every step, after the cost layer has been updated
+   (`rewards.py`, lines 101 to 105). The toy cost layer rises over time:
+   `oneshot`'s step-0 plan costs 0 at step 0 and 3,578 at step 50.
+   `rh_rep` and `oneshot` price cells at the current cost only, and
+   `rh_loss` has no cost term at all. CAPTAIN, trained on the same single
+   episode it is scored on, learns which cells stay cheap.
+
+So the specified prioritizr policies lose for a reason a prioritizr user
+would fix, not because of anything the tool cannot express.
+
+### What changes
+
+Four policies are added. The original seven stay, so the effect of the
+change is measured rather than assumed.
+
+- **`rh_rep_hc`, `oneshot_hc`**: as `rh_rep` and `oneshot`, but each
+  cell's cost is its mean cost over the steps a cell protected now would
+  pay for (after updates t + 1 to 50, from a copy of CAPTAIN's cost layer
+  advanced with its own `update()`). The penalty stays sum(w) / C, with C
+  now the total of that mean over cells. With a constant cost layer this
+  is exactly the original policy.
+- **`rh_loss_hc`**: `rh_loss` (end-of-horizon layers) plus a linear
+  penalty U / C on the horizon-mean cost, where U is the total weighted
+  utility over all cells and C the total cost. The objective is then
+  utility share minus cost share, the balance of step 1's mapping.
+- **`rh_loss_now_c`**: `rh_loss_now` (current layers) plus the same
+  penalty on the current cost, so each loss variant uses one view of
+  time.
+
+The cost-aware variants are the primary prioritizr policies in the
+report. The cost layer's drift is part of v3's known future in both the
+deterministic and the stochastic case (our stochastic subclass adds only
+disturbance events), so horizon cost is available to prioritizr in both.
+
+### First results (deterministic, one episode per policy)
+
+| Policy | Total | Ext. risk | Cost | Weighted count t50 | Targets met t50 |
+|---|---|---|---|---|---|
+| `captain` (seed 1) | -7.157 | -7.125 | -0.032 | -55 | 15 |
+| `greedy` | -7.347 | -7.125 | -0.221 | -55 | 20 |
+| `oneshot_hc` | -7.714 | -7.125 | -0.589 | -55 | 25 |
+| `rh_rep_hc` | -8.053 | -7.125 | -0.927 | -55 | 27 |
+| `rh_rep` | -9.086 | -7.125 | -1.961 | -55 | 26 |
+| `oneshot` | -9.490 | -7.125 | -2.365 | -55 | 28 |
+| `none` | -9.956 | -9.956 | 0 | -84 | 0 |
+| `rh_loss_hc` | -10.128 | **-5.564** | -4.564 | **-39** | 14 |
+| `rh_loss` | -10.561 | **-5.564** | -4.998 | **-39** | 13 |
+| `random` | -11.161 | -7.125 | -4.036 | -55 | 28 |
+| `rh_loss_now_c` | -11.682 | -6.442 | -5.240 | -48 | 14 |
+| `rh_loss_now` | -13.344 | -6.442 | -6.902 | -48 | 14 |
+
+Every prioritizr step solve was optimal at gap 0, in 4 to 13 s each
+including R start-up. These are first results: the reported comparison
+uses CAPTAIN's 10 seeds.
+
+- Horizon cost closes about half of the representation policies' gap
+  (`oneshot` -9.49 to -7.71, `rh_rep` -9.09 to -8.05), but CAPTAIN and
+  `greedy` still pay less. The representation policies spend budget on
+  meeting targets (25 to 27 species against CAPTAIN's 15), which the
+  scored reward does not value.
+- The avoided-loss policies give the best biodiversity outcome of any
+  policy: weighted count -39 at step 50 against -55 for CAPTAIN and all
+  others, and the extinction-risk term improves by 1.56. Knowing the
+  future is worth part of that (`rh_loss_now*` reach -48). They lose
+  overall on cost: the cells they pick end at the cost layer's maximum,
+  and the U / C penalty changes the step-6 cost (2,459 to 1,853) but not
+  the outcome.
+- So the ranking depends on how the reward trades risk against cost,
+  which CAPTAIN's calibration fixes (multipliers 2.928 and 0.570). One
+  penalty per formulation does not show that trade-off.
+
+### Open question for the owner
+
+A sweep of the cost penalty for `rh_loss_hc` (and `rh_rep_hc`) would
+trace each formulation's risk-cost frontier and show where CAPTAIN sits
+on it. That is a change to the run plan, so it needs a decision before
+the reported runs.
