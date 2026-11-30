@@ -142,3 +142,15 @@ Findings:
 
 Earlier outputs with the HiGHS checks are kept in
 `local-data/01-static-toy-highs-check/`.
+
+Reproduction (2026-11-30, workstation: Ubuntu 26.04, 24 cores, Gurobi
+13.0.3 with an academic licence): rerun into
+`local-data/01-static-toy-repro/`. Every plan raster is byte-identical and
+Gurobi again proves the optimum of 1.0 (4 s). In that first run, though,
+`features.tif` differed from the laptop's in 4 cells of one species (band
+29, up to 48 population units), which moved the `captain150` and `random`
+rewards by about 3e-6. Seven further exports on the workstation, with 8,
+16, 48 and the default number of threads, all matched the laptop exactly,
+so this is a rare run-to-run variation in building the population layers,
+not a machine difference. The odd run was the only one made while GPU
+training was also running. No reported number changes.

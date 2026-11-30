@@ -91,6 +91,9 @@ About 40 s in all, most of it reading the data. Outputs in
 
 Run 2026-11-30, prioritizr 9.0.1, Gurobi 13.0.3, 14 threads. All 9 solves
 optimal at `gap = 0`, each in 1 to 4 s.
+Rerun on the workstation (Ubuntu 26.04, 24 cores, same versions) into
+`local-data/02-canada-30x30/out-repro/`: all plans byte-identical and all
+scores equal; only solve times differ.
 
 | Scenario | Plan | Units | Cost | Targets met | Lowest share of a range | Occurrences |
 |---|---|---|---|---|---|---|
