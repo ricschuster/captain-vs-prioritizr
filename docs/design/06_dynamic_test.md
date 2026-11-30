@@ -136,11 +136,13 @@ No CAPTAIN code is modified (ADR 0002).
 
 ## Convergence check (2026-11-30)
 
-Code and outputs in `local-data/04-convergence-check/` (README there):
+Outputs in `local-data/04-convergence-check/` (README there). Its
+scripts are now the committed code in `analyses/03-dynamic/`:
 `reward_logger.py` is the reward-logging wrapper described under Metrics,
 `evaluate.py` scores trained weights on evaluation episodes (seeds 1001 to
-1050), and the training script is a copy of the timing harness that saves
-weights every 50 epochs. Seeds 1 to 3 were trained at 600 epochs on the
+1050 here), and `train.py` saves weights every 50 epochs. The check ran
+from a local copy of CAPTAIN's training example; `train.py` reproduces
+it byte for byte without one (see that folder's README). Seeds 1 to 3 were trained at 600 epochs on the
 RTX 3090. Their first 150 epochs are byte-identical to the earlier
 150-epoch runs of the same seeds, so the comparison is paired.
 
@@ -170,8 +172,9 @@ Evaluation reward is CAPTAIN's calibrated total (higher is better).
   the deterministic case; evaluation seeds matter only for the stochastic
   subclass.
 - CAPTAIN overwrites its saved weights every epoch
-  (`captain/algorithms/train_utils.py`, line 163), so checkpoints need the
-  copied training script; CAPTAIN itself is unchanged.
+  (`captain/algorithms/train_utils.py`, line 163), so checkpoints need our
+  own training loop (`analyses/03-dynamic/train.py`); CAPTAIN itself is
+  unchanged.
 
 GPU time was about 22 min in all.
 
