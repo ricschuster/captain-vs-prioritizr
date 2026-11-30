@@ -86,8 +86,8 @@ call (exact MILP in `highspy`, `--milp-time` seconds, default 600) and
 `--highs --time-limit=1800` to the R call (a HiGHS solve in prioritizr next
 to Gurobi). Expect each to run to its time limit.
 
-Outputs in `local-data/01-static-toy/` (not committed; data licence is
-unchecked, #5): `pu.tif`, `cost.tif`, `features.tif` (one band per
+Outputs in `local-data/01-static-toy/` (not committed: the toy data have
+no stated licence, see `docs/design/05_data_licences.md`): `pu.tif`, `cost.tif`, `features.tif` (one band per
 species), `species.csv`, `plan_*.tif`, `scores_python.csv`,
 `scores_prioritizr.csv`, `manifest.json`, `manifest_prioritizr.json`,
 `sessionInfo_prioritizr.txt`.
