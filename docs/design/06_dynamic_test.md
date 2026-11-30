@@ -112,15 +112,16 @@ No CAPTAIN code is modified (ADR 0002).
   `review-notes/captain_code.md` section 5.2 comes from multiple pool
   workers, which the GPU path does not use. Spread across seeds is
   therefore real run-to-run variation, not noise in the setup.
-- Seeds: train 10 independent runs per CAPTAIN variant at 150 epochs, seeds
-  1 to 10 (about 18 min), and report each run, the median and the range.
+- Seeds: train 10 independent runs per CAPTAIN variant at 600 epochs, seeds
+  1 to 10 (about 64 min), and report each run, the median and the range.
   The earlier plan of 3 seeds was set by CPU time.
-- Epochs: training reward over 150 epochs flattens after about epoch 75 but
-  is still creeping up (5 GPU seeds, mean of epochs 125 to 149 better than
-  100 to 124 by 0.01 to 0.13). Before the comparison runs, train 3 seeds at 600
-  epochs (about 7 min each). If their evaluation reward beats the 150-epoch
-  runs, use the longer setting for all CAPTAIN runs, so CAPTAIN is not
-  handicapped by short training.
+- Epochs: 600. Training reward over 150 epochs flattens after about epoch
+  75 but is still creeping up (5 GPU seeds, mean of epochs 125 to 149 better
+  than 100 to 124 by 0.01 to 0.13), so 3 seeds were trained at 600 epochs
+  and scored on evaluation episodes against their own epoch-150 weights
+  (see "Convergence check" below). 600 beat 150 on all 3 seeds, so all
+  CAPTAIN runs use 600 epochs and CAPTAIN is not handicapped by short
+  training.
 - prioritizr: Gurobi, `gap = 0`, 600 s time limit per step (ADR 0003).
   Record status and gap at each step, and report any solve that stops at
   the time limit.
@@ -132,6 +133,47 @@ No CAPTAIN code is modified (ADR 0002).
   Report it as a side result: it backs the device choice on evaluation, not
   only training reward, and gives readers without an NVIDIA GPU runs they
   can repeat approximately.
+
+## Convergence check (2026-11-30)
+
+Code and outputs in `local-data/04-convergence-check/` (README there):
+`reward_logger.py` is the reward-logging wrapper described under Metrics,
+`evaluate.py` scores trained weights on evaluation episodes (seeds 1001 to
+1050), and the training script is a copy of the timing harness that saves
+weights every 50 epochs. Seeds 1 to 3 were trained at 600 epochs on the
+RTX 3090. Their first 150 epochs are byte-identical to the earlier
+150-epoch runs of the same seeds, so the comparison is paired.
+
+| Seed | 150 epochs | 600 epochs | Gain |
+|---|---|---|---|
+| 1 | -7.1626 | -7.1573 | +0.0053 |
+| 2 | -7.1567 | -7.1560 | +0.0007 |
+| 3 | -7.2722 | -7.2536 | +0.0186 |
+
+Evaluation reward is CAPTAIN's calibrated total (higher is better).
+
+- 600 beats 150 on all 3 seeds, but the gain is small and lies entirely in
+  the cost term: extinction risk and risk-class counts at step 50 are the
+  same. One species moving between two risk classes is worth about 0.1.
+- Seed matters more than epochs: seeds 1 and 2 sit about 0.1 above seeds
+  3 to 5 on the extinction-risk term, a split fixed by epoch 150.
+- Training effectively stops between epochs 250 and 450. The learning rate
+  decays by 1% per epoch to a floor of 1e-4
+  (`captain/algorithms/scheduler.py`, lines 48 and 85), and seed 3's
+  weights do not change after epoch 300: its perturbations give equal
+  rewards, so the z-scored advantages are all zero
+  (`captain/algorithms/evolution_train.py`, line 53).
+- The deterministic simulator has no randomness in an episode apart from
+  1e-7 tie-break noise (`captain/agents/policy_network.py`, lines 186 and
+  251), which never changed the cells chosen: all 50 evaluation episodes
+  give the same result for each policy. One episode per policy is enough in
+  the deterministic case; evaluation seeds matter only for the stochastic
+  subclass.
+- CAPTAIN overwrites its saved weights every epoch
+  (`captain/algorithms/train_utils.py`, line 163), so checkpoints need the
+  copied training script; CAPTAIN itself is unchanged.
+
+GPU time was about 22 min in all.
 
 ## Python to R
 
@@ -198,7 +240,8 @@ the grid, and then fixed before any comparison run.
 1. Compute budget: 10 seeds per CAPTAIN variant, with epochs (150 or 600)
    set by the convergence check, plus the 3-seed CPU check. On the GPU
    that is about 18 to 70 min of training per variant, plus about 20 min
-   for the check. One CAPTAIN reward setting, as shipped.
+   for the check. One CAPTAIN reward setting, as shipped. Convergence
+   check done: 600 epochs (about 64 min per variant).
 2. `rh_loss` uses end-of-horizon layers in the deterministic case, and
    `rh_loss_now` with current layers runs beside it. The open future
    prioritizr gets there is then measured, not just stated.
