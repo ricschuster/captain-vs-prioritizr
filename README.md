@@ -25,11 +25,12 @@ below test them. Details and sources are in `docs/design/03_comparison.md`.
    programming. CAPTAIN trains a reinforcement-learning policy that protects
    sites step by step and scores it in a simulator of biodiversity change.
 2. **Where they overlap, exact optimisation wins on current evidence.** On
-   CAPTAIN's own toy data and static objective, an exact MILP scored 0.9999
-   and a simple greedy rule 0.990, against 0.739 to 0.934 for the trained
-   CAPTAIN plan (one dataset, one seed; `docs/design/01_captain_review.md`
-   section 5). CAPTAIN's published comparisons are against Marxan, never
-   against an exact solver.
+   CAPTAIN's own toy data and static objective, prioritizr with Gurobi finds a
+   proven optimum of 1.0 (all 30 targets met at zero cost) in seconds, and a
+   simple greedy rule scores 0.990, against 0.739 to 0.934 for the trained
+   CAPTAIN plan (one dataset, one seed; `analyses/01-static-toy/`).
+   CAPTAIN's published comparisons are against Marxan, never against an
+   exact solver.
 3. **The dynamic advantage is not yet shown.** CAPTAIN v3's simulator is
    deterministic with known future layers, so an adaptive policy has no
    information advantage over a schedule computed up front. This is an
@@ -60,9 +61,10 @@ The order and reasons are in `docs/design/03_comparison.md` section 7.
 ## Stack
 
 Python 3.12 with `uv` and CPU-only torch for CAPTAIN v3.0.0rc1, installed
-unmodified; R 4.6 with prioritizr 9.0.1 (HiGHS reference solver, Gurobi
-cross-check). The two exchange GeoTIFF and CSV files. See
-`docs/decisions/0002-analysis-stack.md` and the Setup section of
+unmodified; R 4.6 with prioritizr 9.0.1 (Gurobi default solver, HiGHS as
+an optional open-source check). The two exchange GeoTIFF and CSV files. See
+`docs/decisions/0002-analysis-stack.md`, `0003-gurobi-default-solver.md`
+and the Setup section of
 `CONTRIBUTING.md`.
 
 ## Repository layout

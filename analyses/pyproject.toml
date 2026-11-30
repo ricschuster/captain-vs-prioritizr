@@ -1,0 +1,27 @@
+[project]
+name = "captain-vs-prioritizr-analyses"
+version = "0.1.0"
+description = "Python side of the CAPTAIN vs prioritizr hands-on comparison (ADR 0002)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # CAPTAIN v3, unmodified, from its public git tag (commit 5a9183f).
+    "captain3 @ git+https://github.com/captain-project/captain3.git@v3.0.0rc1",
+    "torch==2.10.0",
+    "highspy",
+    "numpy",
+    "rasterio",
+]
+
+[tool.uv]
+package = false
+# Analyses run on x86_64 Linux (WSL2); CAPTAIN's own CUDA source applies to aarch64 only.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+# CPU-only torch: the default PyPI wheels pull several GB of CUDA libraries.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "platform_machine == 'x86_64'" }]
