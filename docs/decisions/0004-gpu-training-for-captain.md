@@ -53,6 +53,10 @@ Timing on the workstation, CAPTAIN's `examples/train_policy.py` (dynamic toy,
 3. **Run GPU jobs one at a time** on the card.
 4. **Manifests record the device:** device type, GPU name, NVIDIA driver,
    `torch.__version__` and `torch.version.cuda`, alongside ADR 0002 point 6.
+5. **A small CPU check is reported beside the GPU results:** 3 seeds
+   trained on CPU with the final settings and scored on the same evaluation
+   episodes. Like HiGHS in ADR 0003, it gives a route that does not need
+   the special hardware.
 
 A second lockfile for the GPU environment was rejected: it would duplicate
 every other pin and let the two environments drift apart. Optional extras
@@ -73,8 +77,10 @@ or `uv run` would replace the CPU build with PyPI's CUDA build.
 - In the GPU venv, a plain `uv run` or `uv sync` would switch back to the
   CPU build. `--group cu128` without `--no-default-groups` fails with a
   conflict error rather than installing the wrong build.
-- Rerunning reported CAPTAIN results needs an NVIDIA GPU with a driver that
-  supports CUDA 12.8. On a CPU, results should be similar in quality but will
-  not match seed for seed.
-- The GPU and CPU quality check covered training reward only; evaluation
-  episodes were not compared.
+- Rerunning reported CAPTAIN results exactly needs an NVIDIA GPU with a
+  driver that supports CUDA 12.8. On a CPU, results should be similar in
+  quality but will not match seed for seed; the CPU check (point 5) shows
+  how close.
+- The GPU and CPU comparison so far covers training reward only; the CPU
+  check adds evaluation episodes. It costs about 1.5 h of CPU time at
+  150 epochs (11 s per epoch), about 6 h at 600.
