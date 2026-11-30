@@ -31,12 +31,17 @@ git clone https://github.com/captain-project/captain3.git local-data/src/captain
 git -C local-data/src/captain3 checkout v3.0.0rc1
 (cd analyses && UV_PROJECT_ENVIRONMENT="$PWD/../local-data/venv-analyses" uv sync --frozen)
 
+# GPU machine only (ADR 0004): CUDA 12.8 torch for reported CAPTAIN runs.
+# Run scripts with local-data/venv-gpu/bin/python or `uv run --no-sync`.
+(cd analyses && UV_PROJECT_ENVIRONMENT="$PWD/../local-data/venv-gpu" uv sync --frozen --no-default-groups --group cu128)
+
 # The check CI runs (docs lint, tracked files only)
 npx --yes markdownlint-cli $(git ls-files '*.md')
 ```
 
 The Python environment is declared in `analyses/pyproject.toml` with a
-committed `analyses/uv.lock` (ADR 0002). Each analysis folder has a README
+committed `analyses/uv.lock` (ADR 0002), with the torch build chosen by
+a dependency group: `cpu` by default, `cu128` for the GPU (ADR 0004). Each analysis folder has a README
 with its own run commands. See `CLAUDE.md` for working
 rules.
 
@@ -59,8 +64,10 @@ workstation for CAPTAIN training) needs:
 2. A Gurobi licence. A WLS licence file (`~/gurobi.lic`, or the path in
    `GRB_LICENSE_FILE`) works on any machine; copy it outside the repo and
    never commit it.
-3. A copy of `local-data/` without `venv-analyses/` (rebuild that with
-   `uv sync --frozen` as above).
+3. A copy of `local-data/` without the venvs (rebuild them with
+   `uv sync --frozen`, and on a GPU machine the `cu128` venv, as above). On a
+   desktop session, set `MPLBACKEND=Agg` for CAPTAIN's scripts, or
+   matplotlib may pick the Tk backend and crash.
 4. A check that it reproduces: rerun steps 1 and 2 (about 2 minutes in
    all, per their READMEs) into new output folders and compare the score
    CSVs with the copied ones. Objective values should match to solver

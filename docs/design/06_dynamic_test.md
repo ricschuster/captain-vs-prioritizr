@@ -1,7 +1,9 @@
 # 06 Dynamic test design
 
-Status: proposed, 2026-11-30. Design note for issue #6; the build and runs
-are issue #8. Follows `03_comparison.md` section 7 (step 3) and ADR 0002.
+Status: proposed, 2026-11-30; run plan and owner decisions updated the
+same day for GPU training (ADR 0004). Design note for issue #6; the build
+and runs are issue #8. Follows `03_comparison.md` section 7 (step 3) and
+ADRs 0002 and 0004.
 CAPTAIN file references are to `captain3` at tag `v3.0.0rc1`.
 
 ## Question
@@ -40,6 +42,7 @@ same simulator with the same reward settings.
 | `captain` | Trained `PolicyNetwork`, last-epoch weights (CAPTAIN's default) |
 | `rh_rep` | Rolling-horizon prioritizr, representation: at each step, min shortfall on current populations (below) |
 | `rh_loss` | Rolling-horizon prioritizr, avoided loss: at each step, maximise threat-weighted carrying capacity saved (below) |
+| `rh_loss_now` | Deterministic case only: `rh_loss` with current layers instead of end-of-horizon ones |
 | `oneshot` | `rh_rep` solved once at t = 0 for all 5,831 cells, then released 1,000 per step in rank order |
 | `greedy` | Each step, top 1,000 cells by threat-weighted population share per unit cost (S22's greedy rule) |
 | `random` | Each step, 1,000 random unprotected cells (seeded) |
@@ -61,7 +64,10 @@ The two prioritizr formulations, at decision step t with protected set P:
   with risk-class weights, `add_max_utility_objective()` and a budget of
   `n_t` new cells. Use SDM and disturbance at the end of the horizon in the
   deterministic case, which v3 knows in advance, and current values in the
-  stochastic case.
+  stochastic case. In the deterministic case also run `rh_loss_now`, the
+  same formulation on current layers, so the report shows how much the
+  known future is worth to prioritizr. In the stochastic case the two are
+  the same policy.
 
 Neither prioritizr formulation optimises CAPTAIN's extinction-risk reward
 directly; that reward is nonlinear in the dynamics. They are the
@@ -95,15 +101,37 @@ No CAPTAIN code is modified (ADR 0002).
 
 ## Runs, seeds and solver
 
-- CAPTAIN training is not seed-reproducible (`review-notes/captain_code.md`
-  section 5.2), so train 3 independent runs at 150 epochs with 6
-  perturbations, seeds 1 to 3, and report each run plus the median. That is
-  about 2.5 h on this machine, at the 20 s per epoch measured in the review.
+- CAPTAIN trains on the workstation's RTX 3090 (ADR 0004): 0.6 to 0.7 s
+  per epoch, so about 1.8 min per 150-epoch run with 6 perturbations,
+  against about 20 s per epoch on the laptop CPU
+  (`local-data/03-dynamic-timing/README.md`). Runs go one at a time on the
+  card. All reported CAPTAIN runs use the GPU; CPU and GPU runs with the
+  same seed differ, so they are never mixed.
+- On the GPU, training is reproducible from its seed: a rerun of seed 1
+  matched the earlier run exactly over 150 epochs. The CPU drift in
+  `review-notes/captain_code.md` section 5.2 comes from multiple pool
+  workers, which the GPU path does not use. Spread across seeds is
+  therefore real run-to-run variation, not noise in the setup.
+- Seeds: train 10 independent runs per CAPTAIN variant at 150 epochs, seeds
+  1 to 10 (about 18 min), and report each run, the median and the range.
+  The earlier plan of 3 seeds was set by CPU time.
+- Epochs: training reward over 150 epochs flattens after about epoch 75 but
+  is still creeping up (5 GPU seeds, mean of epochs 125 to 149 better than
+  100 to 124 by 0.01 to 0.13). Before the comparison runs, train 3 seeds at 600
+  epochs (about 7 min each). If their evaluation reward beats the 150-epoch
+  runs, use the longer setting for all CAPTAIN runs, so CAPTAIN is not
+  handicapped by short training.
 - prioritizr: Gurobi, `gap = 0`, 600 s time limit per step (ADR 0003).
   Record status and gap at each step, and report any solve that stops at
   the time limit.
 - Manifest per run as in ADR 0002 point 6, including the CAPTAIN commit,
-  epochs, seeds, calibration multipliers and solver settings.
+  epochs, seeds, calibration multipliers and solver settings, and the
+  device fields of ADR 0004 point 4.
+- CPU check (ADR 0004 point 5): train 3 seeds on CPU with the final
+  settings and score them on the same evaluation episodes as the GPU runs.
+  Report it as a side result: it backs the device choice on evaluation, not
+  only training reward, and gives readers without an NVIDIA GPU runs they
+  can repeat approximately.
 
 ## Python to R
 
@@ -125,8 +153,8 @@ switch needs a new ADR.
 
 ## Deterministic first, then stochastic
 
-**Deterministic.** This needs one episode per policy, and 3 for
-`captain`. Expectation, stated in advance: with known futures and no
+**Deterministic.** This needs one episode per policy, and one per
+trained seed for `captain`. Expectation, stated in advance: with known futures and no
 observation error, adaptivity cannot help by construction, so `oneshot`
 should match the rolling-horizon policies. Any gap between `captain` and
 `rh_*` measures the quality of the learned policy and of each formulation,
@@ -165,11 +193,12 @@ the grid, and then fixed before any comparison run.
   needs a separate install; reconsider only if our stochastic subclass
   turns out to be an unfair stand-in.
 
-## Decisions for the owner
+## Owner decisions (2026-11-30)
 
-1. Compute budget: 3 CAPTAIN runs at 150 epochs (about 2.5 h, plus about
-   7.5 h more for stochastic training on several seeds). Fewer runs or
-   epochs would weaken the CAPTAIN side.
-2. Whether `rh_loss`'s use of end-of-horizon layers in the deterministic
-   case is acceptable. It gives prioritizr the future in the open, where
-   CAPTAIN only has it through training on one fixed episode.
+1. Compute budget: 10 seeds per CAPTAIN variant, with epochs (150 or 600)
+   set by the convergence check, plus the 3-seed CPU check. On the GPU
+   that is about 18 to 70 min of training per variant, plus about 20 min
+   for the check. One CAPTAIN reward setting, as shipped.
+2. `rh_loss` uses end-of-horizon layers in the deterministic case, and
+   `rh_loss_now` with current layers runs beside it. The open future
+   prioritizr gets there is then measured, not just stated.

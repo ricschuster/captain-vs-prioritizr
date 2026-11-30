@@ -6,16 +6,26 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     # CAPTAIN v3, unmodified, from its public git tag (commit 5a9183f).
     "captain3 @ git+https://github.com/captain-project/captain3.git@v3.0.0rc1",
-    "torch==2.10.0",
     "highspy",
+    # Version pin for every build; the groups below choose the build.
+    "torch==2.10.0",
     "numpy",
     "rasterio",
 ]
 
+# Torch build (ADR 0004): `cpu` by default; for the GPU,
+# `uv sync --no-default-groups --group cu128`.
+[dependency-groups]
+cpu = ["torch==2.10.0"]
+cu128 = ["torch==2.10.0"]
+
 [tool.uv]
 package = false
-# Analyses run on x86_64 Linux (WSL2); CAPTAIN's own CUDA source applies to aarch64 only.
+# Analyses run on x86_64 Linux (WSL2 laptop, Kubuntu workstation); CAPTAIN's own
+# CUDA source applies to aarch64 only.
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+default-groups = ["cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cu128" }]]
 
 # CPU-only torch: the default PyPI wheels pull several GB of CUDA libraries.
 [[tool.uv.index]]
@@ -23,5 +33,14 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+# CUDA 12.8 torch for GPU training on the workstation (RTX 3090, ADR 0004).
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
 [tool.uv.sources]
-torch = [{ index = "pytorch-cpu", marker = "platform_machine == 'x86_64'" }]
+torch = [
+    { index = "pytorch-cpu", group = "cpu" },
+    { index = "pytorch-cu128", group = "cu128" },
+]

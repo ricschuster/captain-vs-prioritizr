@@ -4,6 +4,8 @@
 
 Accepted (2026-11-30). Solver choice in point 2 superseded by
 `0003-gurobi-default-solver.md` (Gurobi default, HiGHS optional check).
+CPU-only torch in point 1 superseded for CAPTAIN training by
+`0004-gpu-training-for-captain.md` (CUDA torch on the workstation GPU).
 
 ## Context
 
