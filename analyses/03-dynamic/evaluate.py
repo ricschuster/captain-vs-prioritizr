@@ -2,8 +2,18 @@
 
 Usage:
   python evaluate.py --captain-src SRC --data-dir DATA --out DIR
-                     [--seed0 1001 --n 1] [--device cuda|cpu]
-                     LABEL=WEIGHTS.npy ...
+                     [--seed0 1001 --n 1] [--device cpu|cuda]
+                     [--time-limit 600 --threads N --keep-step-files]
+                     LABEL=WEIGHTS.npy | POLICY ...
+
+A policy is either LABEL=WEIGHTS.npy (a trained CAPTAIN policy) or the
+name of a comparison policy from policies.py (policies.NAMES), optionally
+with a cost-penalty multiplier suffix such as rh_loss_hc@m4 (see
+policies.make). Comparison policies replace
+`runner.policy` and run through the same `run_episode()` and the same
+LoggingRewards, so every policy is scored identically. The prioritizr
+policies solve each step with solve_step.R (Gurobi, gap 0, --time-limit
+seconds per step); their step files go in DIR/steps/.
 
 Builds the same episode runner as training (`captain_example.load()`),
 wraps its Rewards in `reward_logger.LoggingRewards`, sets the reward
@@ -18,7 +28,8 @@ default is one episode. Evaluation seeds start at 1001 so they never
 overlap the training seeds (1 to 10).
 
 Outputs in DIR: episodes.csv (one row per policy and seed), steps.csv (per
-step metrics from the wrapper), summary.csv (per policy), manifest.json.
+step metrics from the wrapper), summary.csv (per policy), solves.csv (one
+row per prioritizr solve), manifest.json.
 """
 
 from __future__ import annotations
@@ -38,9 +49,21 @@ import torch  # noqa: E402
 
 import captain_example  # noqa: E402
 import manifest  # noqa: E402
+import policies  # noqa: E402
 from reward_logger import LoggingRewards  # noqa: E402
 
 TARGET_FRACTION = 0.1
+
+
+class _NoFeatures:
+    """Stands in for the feature extractor when a comparison policy runs.
+
+    Comparison policies read the env directly, so CAPTAIN's feature
+    extraction (`runner.feature_extractor.observe(env)`) is skipped.
+    """
+
+    def observe(self, env):
+        return None
 
 
 def main() -> None:
@@ -50,8 +73,17 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed0", type=int, default=1001)
     ap.add_argument("--n", type=int, default=1)
-    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    ap.add_argument("policies", nargs="+", help="LABEL=path/to/weights.npy")
+    ap.add_argument("--device", default="cpu",
+                    help="simulator device; reported evaluations use cpu, as the "
+                         "GPU simulator is not bitwise reproducible (ADR 0005)")
+    ap.add_argument("--time-limit", type=float, default=600.0,
+                    help="seconds per prioritizr step solve")
+    ap.add_argument("--threads", type=int, default=None,
+                    help="Gurobi threads (default: all cores but 2)")
+    ap.add_argument("--keep-step-files", action="store_true",
+                    help="keep the GeoTIFF inputs of each step solve")
+    ap.add_argument("policies", nargs="+",
+                    help="LABEL=path/to/weights.npy or one of " + ", ".join(policies.NAMES))
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -64,16 +96,34 @@ def main() -> None:
     calib = json.loads(Path(ex.CALIBRATION_FILE).read_text())
     runner.rewards.set_multipliers([calib[n] for n in runner.rewards.names])
 
-    ep_rows, step_rows = [], []
+    captain_policy, captain_extractor = runner.policy, runner.feature_extractor
+    solver = policies.StepSolver(
+        runner.env, Path(ex.DATA_DIR) / ex.COST_FILE, out / "steps",
+        time_limit=a.time_limit, threads=a.threads, keep_inputs=a.keep_step_files)
+
+    ep_rows, step_rows, solve_rows = [], [], []
     t_all = time.time()
     for spec in a.policies:
-        label, path = spec.split("=", 1)
-        w = np.load(path)
+        if "=" in spec:
+            label, path = spec.split("=", 1)
+            w = np.load(path)
+            pol = None
+            runner.policy, runner.feature_extractor = captain_policy, captain_extractor
+        else:
+            label, path, w = spec, None, None
+            pol = policies.make(spec, runner.env, solver, runner.n_steps,
+                                runner.budget_manager.total_target)
+            runner.policy, runner.feature_extractor = pol, _NoFeatures()
         for s in eval_seeds:
-            runner.policy.gen.manual_seed(s)
+            if pol is None:
+                runner.policy.gen.manual_seed(s)
+            else:
+                pol.reset(s)
             t0 = time.time()
             info, total = runner.run_episode(w)
             dt = time.time() - t0
+            if pol is not None:
+                solve_rows += [{"policy": label, "eval_seed": s, **r} for r in pol.log]
             steps = runner.rewards.steps
             by_step = {r["step"]: r for r in steps}
             mask = np.nan_to_num(info["protection_matrix"], nan=0.0) > 0
@@ -102,6 +152,12 @@ def main() -> None:
     eps = pd.DataFrame(ep_rows)
     eps.to_csv(out / "episodes.csv", index=False)
     pd.DataFrame(step_rows).to_csv(out / "steps.csv", index=False)
+    if solve_rows:
+        solves = pd.DataFrame(solve_rows)
+        solves.to_csv(out / "solves.csv", index=False)
+        bad = solves[solves.status != "OPTIMAL"]
+        if len(bad):
+            print(f"WARNING: {len(bad)} step solves not OPTIMAL:\n{bad.to_string()}")
     g = eps.groupby("policy", sort=False)
     summ = g.total_reward.agg(["mean", "std", "min", "max", "count"])
     summ["n_distinct_solutions"] = g.solution_hash.nunique()
@@ -114,6 +170,8 @@ def main() -> None:
         out / "manifest.json", kind="evaluation", device=a.device,
         eval_seeds=eval_seeds, policies=a.policies,
         calibration_multipliers=calib, target_fraction=TARGET_FRACTION,
+        solver={"name": "gurobi", "gap": 0, "time_limit": a.time_limit,
+                "threads": a.threads, "script": "analyses/03-dynamic/solve_step.R"},
         eval_wall_s=round(time.time() - t_all, 1),
         **captain_example.settings(ex),
     )

@@ -68,10 +68,10 @@ The order and reasons are in `docs/design/03_comparison.md` section 7.
 
 Python 3.12 with `uv` for CAPTAIN v3.0.0rc1, installed unmodified, with
 CPU-only torch on the laptop and CUDA torch on the workstation GPU for
-reported CAPTAIN runs; R 4.6 with prioritizr 9.0.1 (Gurobi default solver, HiGHS as
+reported CAPTAIN training, with every reported evaluation episode on CPU; R 4.6 with prioritizr 9.0.1 (Gurobi default solver, HiGHS as
 an optional open-source check). The two exchange GeoTIFF and CSV files. See
 `docs/decisions/0002-analysis-stack.md`, `0003-gurobi-default-solver.md`,
-`0004-gpu-training-for-captain.md` and the Setup section of
+`0004-gpu-training-for-captain.md`, `0005-cpu-evaluation.md` and the Setup section of
 `CONTRIBUTING.md`.
 
 ## Repository layout
