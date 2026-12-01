@@ -13,7 +13,8 @@ run in the same simulator and are scored the same way.
 | `train.py` | Trains one policy with CAPTAIN's Evolution Strategies trainer and the example's settings. Saves weights every 50 epochs and writes a manifest. |
 | `evaluate.py` | Scores trained weights on evaluation episodes, with per-step metrics from `reward_logger.py`. |
 | `reward_logger.py` | `LoggingRewards`: wraps CAPTAIN's `Rewards`, delegates every call (the reward is unchanged) and records, per step, the reward terms, species per risk class, species at 10% of their current population protected, protected cells and the current cost of the protected set. |
-| `policies.py` | Comparison policies with CAPTAIN's `get_actions(obs, constraint_mask, n_cells)` signature: `rh_rep`, `rh_loss`, `rh_loss_now`, `oneshot`, `greedy`, `random`, `none`, and the cost-aware `rh_rep_hc`, `oneshot_hc`, `rh_loss_hc`, `rh_loss_now_c` (definitions in `06_dynamic_test.md`, "Policies" and "Amendment", and the module docstrings). `StepSolver` writes each prioritizr step as GeoTIFF and JSON and runs `solve_step.R`. |
+| `policies.py` | Comparison policies with CAPTAIN's `get_actions(obs, constraint_mask, n_cells)` signature: `rh_rep`, `rh_loss`, `rh_loss_now`, `oneshot`, `greedy`, `random`, `none`, and the cost-aware `rh_rep_hc`, `oneshot_hc`, `rh_loss_hc`, `rh_loss_now_c` (definitions in `06_dynamic_test.md`, "Policies" and "Amendment", and the module docstrings). `StepSolver` writes each prioritizr step as GeoTIFF and JSON and runs `solve_step.R`. A `@m<value>` suffix (for example `rh_loss_hc@m4`) multiplies the policy's cost penalty for the penalty sweep. |
+| `frontier.py` | Risk-cost frontier of the penalty sweep from one or more `episodes.csv`: `frontier.csv` and `frontier.png` (design: "Cost-penalty sweep" in `06_dynamic_test.md`). |
 | `solve_step.R` | Solves one decision with prioritizr and Gurobi (gap 0): min shortfall with locked-in cells (`rep`) or max utility with locked-out cells (`loss`). Writes `plan.tif` and `solve.json`. |
 | `manifest.py` | Run manifests: CAPTAIN version and commit, device, GPU, driver, torch and CUDA build (ADR 0002 point 6, ADR 0004 point 4). |
 
@@ -37,6 +38,9 @@ Inputs: the CAPTAIN v3.0.0rc1 source and toy data from the review
 (`CONTRIBUTING.md`, Setup), including `reward_calibration.json` in the
 data folder (extinction_risk 2.928, cost 0.570). Reported runs use the GPU
 venv (ADR 0004); call its python directly, never `uv sync` inside it.
+Training runs on the GPU; evaluation runs the simulator on CPU (ADR 0005,
+the `evaluate.py` default), because the GPU simulator is not bitwise
+reproducible and a gap-0 solve can turn its rounding into a different plan.
 
 ```bash
 # from the repo root
@@ -50,7 +54,7 @@ export MPLBACKEND=Agg
 $PY -u analyses/03-dynamic/train.py $ARGS --seed 1 \
   --out local-data/03-dynamic/captain/s1
 
-# Score trained weights (one episode each: the simulator is deterministic)
+# Score trained weights on CPU (one episode each: the simulator is deterministic)
 $PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/eval \
   captain_s1=local-data/03-dynamic/captain/s1/trained_weights.npy
 ```
@@ -62,11 +66,24 @@ $PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/eval-po
   rh_rep rh_loss rh_loss_now oneshot greedy random none
 ```
 
+```bash
+# Deterministic cost-penalty sweep (grid fixed in 06_dynamic_test.md)
+G="0.5 1 2 4 8 16"
+$PY -u analyses/03-dynamic/evaluate.py $ARGS --out local-data/03-dynamic/det-cpu \
+  $(for m in $G; do echo rh_rep_hc@m$m; done) \
+  $(for m in $G 5.66; do echo rh_loss_hc@m$m; done)
+
+# Frontier: the first file wins for a policy present in several
+$PY analyses/03-dynamic/frontier.py --out local-data/03-dynamic/frontier \
+  local-data/03-dynamic/det-cpu/episodes.csv \
+  local-data/03-dynamic/eval/episodes.csv
+```
+
 `train.py` options: `--epochs` (default 600, the owner decision in
 `06_dynamic_test.md`), `--ckpt-every` (default 50), `--device`
 (default `cuda` if available), `--workers` (CPU runs only).
 `evaluate.py` options: `--seed0` (default 1001) and `--n` (default 1)
-evaluation seeds, `--device`, and for the prioritizr policies
+evaluation seeds, `--device` (default `cpu`, ADR 0005), and for the prioritizr policies
 `--time-limit` (seconds per step, default 600), `--threads` (Gurobi,
 default all cores but 2) and `--keep-step-files` (keep each step's input
 GeoTIFFs in `DIR/steps/`; the plan and solve log are always kept).
@@ -82,6 +99,9 @@ Choices the design note leaves open, made in `policies.py`:
   penalty).
 - `greedy`: 62% of toy cells cost 0, so the score divides by
   `max(cost, 1e-12)`; zero-cost cells rank first, by population share.
+- Penalty sweep: `@m<value>` multiplies the default penalty (sum(w) / C
+  or U / C) at every decision and is recorded as `penalty_mult` in each
+  `step.json`; `@m1` writes exactly the default penalty.
 - Cost-aware variants: horizon-mean cost from a copy of CAPTAIN's cost
   layer advanced with its own `update()`; `rh_loss_hc` and
   `rh_loss_now_c` use the penalty U / C (utility share minus cost share).

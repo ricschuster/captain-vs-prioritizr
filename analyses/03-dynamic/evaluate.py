@@ -2,13 +2,14 @@
 
 Usage:
   python evaluate.py --captain-src SRC --data-dir DATA --out DIR
-                     [--seed0 1001 --n 1] [--device cuda|cpu]
+                     [--seed0 1001 --n 1] [--device cpu|cuda]
                      [--time-limit 600 --threads N --keep-step-files]
                      LABEL=WEIGHTS.npy | POLICY ...
 
 A policy is either LABEL=WEIGHTS.npy (a trained CAPTAIN policy) or the
-name of a comparison policy from policies.py: rh_rep, rh_loss,
-rh_loss_now, oneshot, greedy, random, none. Comparison policies replace
+name of a comparison policy from policies.py (policies.NAMES), optionally
+with a cost-penalty multiplier suffix such as rh_loss_hc@m4 (see
+policies.make). Comparison policies replace
 `runner.policy` and run through the same `run_episode()` and the same
 LoggingRewards, so every policy is scored identically. The prioritizr
 policies solve each step with solve_step.R (Gurobi, gap 0, --time-limit
@@ -72,7 +73,9 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed0", type=int, default=1001)
     ap.add_argument("--n", type=int, default=1)
-    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--device", default="cpu",
+                    help="simulator device; reported evaluations use cpu, as the "
+                         "GPU simulator is not bitwise reproducible (ADR 0005)")
     ap.add_argument("--time-limit", type=float, default=600.0,
                     help="seconds per prioritizr step solve")
     ap.add_argument("--threads", type=int, default=None,

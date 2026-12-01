@@ -22,6 +22,10 @@ Policies:
   (current layers, current cost) add a cost penalty to `rh_loss`.
 - `greedy`, `random`, `none`: baselines.
 
+Penalty sweep (06_dynamic_test.md, "Cost-penalty sweep"): a name with the
+suffix `@m<value>`, such as `rh_loss_hc@m4`, multiplies that policy's
+default cost penalty by the value; `@m1` writes exactly the default.
+
 Risk-class weights are 2 ** class (1, 2, 4, 8, 16 for LC to CR), from
 `env.current_ext_risk` at the decision (class 0 is LC,
 captain/data/extinction_risk.py and the example's `conservation_status - 1`).
@@ -240,6 +244,7 @@ class _PrioritizrPolicy(_Policy):
         self.solver = solver
         self.n_steps = n_steps
         self.horizon_cost = horizon_cost
+        self.penalty_mult = 1.0
 
     def _cost(self) -> np.ndarray:
         if self.horizon_cost:
@@ -267,7 +272,8 @@ class _PrioritizrPolicy(_Policy):
         spec = {"mode": "rep", "n_select": int(n_total),
                 "cost": "horizon_mean" if self.horizon_cost else "current",
                 "target": TARGET_FRACTION, "weights": w[keep].tolist(),
-                "penalty": float(w[keep].sum() / cost.sum()),
+                "penalty": float(w[keep].sum() / cost.sum()) * self.penalty_mult,
+                "penalty_mult": self.penalty_mult,
                 "species_dropped": int((~keep).sum())}
         locked = _np(env.protected_cells_mask.float()) > 0
         return spec, h[keep], cost, locked
@@ -336,7 +342,8 @@ class RollingHorizonLoss(RollingHorizonRep):
             cost = self._cost()
             utility = float((w[keep, None] * saved[keep]).sum())
             spec.update(cost="horizon_mean" if self.future else "current",
-                        penalty=utility / float(cost.sum()))
+                        penalty=utility / float(cost.sum()) * self.penalty_mult,
+                        penalty_mult=self.penalty_mult)
         locked = ~self._available(constraint_mask)
         plan, log = self.solver.solve(self._tag(), spec, saved[keep], cost, locked)
         new = np.flatnonzero(plan & ~locked)
@@ -383,7 +390,18 @@ class OneShot(RollingHorizonRep):
 
 
 def make(name: str, env, solver: StepSolver | None, n_steps: int, total: int) -> _Policy:
-    """Build a comparison policy by name."""
+    """Build a comparison policy by name, with an optional `@m<value>` suffix."""
+    if "@m" in name:
+        base, mult = name.split("@m", 1)
+        if base not in PENALISED:
+            raise ValueError(f"{name!r}: @m only applies to {', '.join(PENALISED)}")
+        m = float(mult)
+        if not (m >= 0 and np.isfinite(m)):
+            raise ValueError(f"{name!r}: penalty multiplier must be finite and >= 0")
+        pol = make(base, env, solver, n_steps, total)
+        pol.penalty_mult = m
+        pol.name = name
+        return pol
     simple = {"none": NoProtection, "random": RandomPolicy, "greedy": GreedyPolicy}
     if name in simple:
         return simple[name](env)
@@ -401,5 +419,7 @@ def make(name: str, env, solver: StepSolver | None, n_steps: int, total: int) ->
     raise ValueError(f"unknown policy {name!r}")
 
 
+PENALISED = ("rh_rep_hc", "rh_loss_hc", "rh_loss_now_c", "oneshot_hc",
+             "rh_rep", "oneshot")
 NAMES = ("rh_rep_hc", "rh_loss_hc", "rh_loss_now_c", "oneshot_hc",
          "rh_rep", "rh_loss", "rh_loss_now", "oneshot", "greedy", "random", "none")

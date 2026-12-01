@@ -4,7 +4,8 @@
 
 Accepted (2026-11-30). Supersedes the "CPU-only torch" part of point 1 of
 `0002-analysis-stack.md` for CAPTAIN training and evaluation runs; the rest
-of ADR 0002 stands.
+of ADR 0002 stands. The evaluation part of point 1 is superseded by
+`0005-cpu-evaluation.md`: reported evaluation episodes run on CPU.
 
 ## Context
 
